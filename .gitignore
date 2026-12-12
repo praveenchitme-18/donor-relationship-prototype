@@ -1,0 +1,15 @@
+# Build artifacts & local runtime databases
+backend/target/
+backend/data/
+backend/.mvn/wrapper/maven-wrapper.jar
+*.log
+*.h2.db
+*.mv.db
+*.trace.db
+
+# IDE & OS files
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db

@@ -83,30 +83,81 @@ Simply double-click `index.html` or open it directly in any modern web browser (
 # file:///C:/Users/prave/.gemini/antigravity/scratch/cwsa-wildlife-system/index.html
 ```
 
-### Option B: Native Windows PowerShell Server
+### Option B: Native Windows PowerShell Server (Frontend Prototype)
 Open PowerShell in the project directory and run:
 ```powershell
 .\start-server.ps1
 ```
 This starts an HTTP server at `http://localhost:8080/` and automatically opens your browser.
 
+### Option C: Enterprise Java Spring Boot Backend (Modules A–J & Digital Twin)
+The backend is a Java 21 / Spring Boot 4.2.0 modular monolith with Spring Security (JWT + RBAC), Flyway schema migrations (`V1__init_schema.sql`, `V2__seed_initial_data.sql`), exact `DECIMAL(15,2)` accounting, and OpenAPI/Swagger UI.
+
+1. **Zero-Setup Run (H2 in PostgreSQL Compatibility Mode, port `8081`)**:
+   ```powershell
+   cd backend
+   .\mvnw.cmd spring-boot:run
+   ```
+   - API Base URL: `http://localhost:8081/api/v1`
+   - Swagger / OpenAPI UI: `http://localhost:8081/swagger-ui.html`
+   - H2 Console: `http://localhost:8081/h2-console`
+
+2. **Optional PostgreSQL / PostGIS Mode (via Docker Compose)**:
+   ```powershell
+   docker compose up -d
+   cd backend
+   .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=postgres"
+   ```
+
+3. **Run Unit & Integration Tests**:
+   ```powershell
+   cd backend
+   .\mvnw.cmd test
+   ```
+
+4. **Demo Accounts (Default Seed Password: `cwsa2026`)**:
+   - `ADMIN`: `director@cwsa-wildlife.org`
+   - `SUPERVISOR`: `donors@cwsa-wildlife.org`
+   - `FIELD_OFFICER`: `negi.field@cwsa-wildlife.org` / `patrol@cwsa-wildlife.org`
+   - `FINANCE_OFFICER`: `finance@cwsa-wildlife.org`
+   - `EXTERNAL_AUDITOR`: `auditor@kulkarni-audit.in`
+   - `DONOR`: `vikram.sharma@example.com` / `pooja.iyer@naturemail.org`
+
 ---
 
 ## 📁 Project Directory Structure
 ```
 cwsa-wildlife-system/
-├── index.html                 # Main Single Page Application shell
+├── index.html                 # Main Single Page Application shell (preserved frontend)
 ├── start-server.ps1           # Native zero-dependency Windows web server
+├── docker-compose.yml         # Optional PostgreSQL 16 + PostGIS container
 ├── README.md                  # Project documentation & reference manual
 ├── css/
 │   └── styles.css             # Custom styles, print rules & cert typography
-└── js/
-    ├── data.js                # Initial sanctuary seed database
-    ├── store.js               # Reactive store, LocalStorage, scoring & segmentation
-    ├── ai-agents.js           # The 4 AI Agents implementations
-    ├── receipt-generator.js   # 80G tax receipt & ornamental certificate generator
-    ├── public-views.js        # 9 public pages renderers
-    ├── donor-views.js         # Donor dashboard views & tabs
-    ├── admin-views.js         # Admin dashboard & CRM operations
-    └── app.js                 # Router, event controller & modal manager
+├── js/
+│   ├── data.js                # Initial sanctuary seed database
+│   ├── store.js               # Reactive store, LocalStorage, scoring & segmentation
+│   ├── ai-agents.js           # The 4 AI Agents implementations
+│   ├── receipt-generator.js   # 80G tax receipt & ornamental certificate generator
+│   ├── public-views.js        # 9 public pages renderers
+│   ├── donor-views.js         # Donor dashboard views & tabs
+│   ├── admin-views.js         # Admin dashboard & CRM operations
+│   └── app.js                 # Router, event controller & modal manager
+└── backend/
+    ├── pom.xml                # Spring Boot 4.2.0, JPA, Security, Flyway, OpenAPI, JJWT
+    └── src/
+        ├── main/java/org/cwsa/platform/
+        │   ├── auth/          # Login, donor registration, current user endpoints
+        │   ├── common/        # Exceptions, global handler, exact BigDecimal MoneyUtils
+        │   ├── security/      # JWT filter, RBAC roles, CORS, seed password upgrader
+        │   ├── donor/         # Module A: Donor profiles, KYC docs, volunteers, feedback
+        │   ├── project/       # Modules C, F, J & Sec 6: Projects, Live Map, Transparency, Digital Twin
+        │   ├── finance/       # Modules B, G, H: Restricted funds, donations, dual-approval expenses, payments, reconciliation
+        │   ├── field/         # Modules D & E: Field activities, task-scoped GPS, evidence, supervisor verification
+        │   └── audit/         # Module I: Read-only external auditor portal, findings, evidence requests, reports
+        ├── main/resources/
+        │   ├── application.yml
+        │   ├── application-postgres.yml
+        │   └── db/migration/  # Flyway V1 schema & V2 CWSA seed data
+        └── test/              # Unit & SpringBootTest MockMvc integration tests
 ```

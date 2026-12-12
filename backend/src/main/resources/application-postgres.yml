@@ -1,0 +1,13 @@
+spring:
+  datasource:
+    url: ${CWSA_DB_URL:jdbc:postgresql://localhost:5432/cwsa_wildlife}
+    driver-class-name: org.postgresql.Driver
+    username: ${CWSA_DB_USER:cwsa}
+    password: ${CWSA_DB_PASSWORD:cwsa_secret}
+  h2:
+    console:
+      enabled: false
+  jpa:
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
