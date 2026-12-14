@@ -38,17 +38,20 @@ public class ProjectController {
     private final ProjectMilestoneRepository milestoneRepository;
     private final CampaignRepository campaignRepository;
     private final ProjectUpdateRepository updateRepository;
+    private final ProjectDocumentRepository documentRepository;
     private final RestrictedFundRepository restrictedFundRepository;
 
     public ProjectController(ProjectRepository projectRepository,
                              ProjectMilestoneRepository milestoneRepository,
                              CampaignRepository campaignRepository,
                              ProjectUpdateRepository updateRepository,
+                             ProjectDocumentRepository documentRepository,
                              RestrictedFundRepository restrictedFundRepository) {
         this.projectRepository = projectRepository;
         this.milestoneRepository = milestoneRepository;
         this.campaignRepository = campaignRepository;
         this.updateRepository = updateRepository;
+        this.documentRepository = documentRepository;
         this.restrictedFundRepository = restrictedFundRepository;
     }
 
@@ -88,6 +91,32 @@ public class ProjectController {
             @NotBlank String relatedProjectId
     ) {}
 
+    public record UpdateProjectRequest(
+            String description,
+            String coordinatorName,
+            LocalDate expectedCompletionDate,
+            @DecimalMin("1.00") BigDecimal approvedBudget,
+            String projectStatus,
+            String urgency
+    ) {}
+
+    public record CreateProjectDocumentRequest(
+            @NotBlank String title,
+            @NotBlank String documentType,
+            @NotBlank String fileName,
+            String fileType,
+            String fileSize,
+            @NotBlank String storageUrl,
+            boolean confidential
+    ) {}
+
+    public record CreateProjectUpdateRequest(
+            @NotBlank String title,
+            @NotBlank String content,
+            String verificationBadge,
+            String evidenceRef
+    ) {}
+
     @GetMapping("/projects")
     public List<Map<String, Object>> listProjects(@RequestParam(required = false) String category,
                                                   @RequestParam(required = false) String status,
@@ -108,6 +137,10 @@ public class ProjectController {
         Map<String, Object> dto = toProjectDto(p, isStaffOrAuditor(principal));
         dto.put("milestones", milestoneRepository.findByProjectIdOrderByPlannedDateAsc(projectId));
         dto.put("verifiedUpdates", updateRepository.findByProjectIdOrderByPublishedDateDesc(projectId));
+        boolean staffOrAuditor = isStaffOrAuditor(principal);
+        dto.put("documents", documentRepository.findByProjectIdOrderByUploadedAtDesc(projectId).stream()
+                .filter(d -> staffOrAuditor || !d.isConfidential())
+                .toList());
         return dto;
     }
 
@@ -148,6 +181,87 @@ public class ProjectController {
         restrictedFundRepository.save(fund);
 
         return toProjectDto(p, true);
+    }
+
+    @PatchMapping("/projects/{projectId}")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Transactional
+    public Map<String, Object> updateProject(@PathVariable String projectId,
+                                             @Valid @RequestBody UpdateProjectRequest req) {
+        Project p = projectRepository.findById(projectId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Project not found: " + projectId));
+        if (req.description() != null) p.setDescription(req.description().trim());
+        if (req.coordinatorName() != null) p.setCoordinatorName(req.coordinatorName().trim());
+        if (req.expectedCompletionDate() != null) p.setExpectedCompletionDate(req.expectedCompletionDate());
+        if (req.projectStatus() != null) p.setProjectStatus(req.projectStatus().trim().toUpperCase());
+        if (req.urgency() != null) p.setUrgency(req.urgency().trim());
+        if (req.approvedBudget() != null) {
+            BigDecimal scaled = MoneyUtils.scale(req.approvedBudget());
+            p.setApprovedBudget(scaled);
+            restrictedFundRepository.findByProjectId(projectId).ifPresent(f -> {
+                f.setApprovedBudget(scaled);
+                restrictedFundRepository.save(f);
+            });
+        }
+        projectRepository.save(p);
+        return toProjectDto(p, true);
+    }
+
+    @GetMapping("/projects/{projectId}/documents")
+    public List<ProjectDocument> listProjectDocuments(@PathVariable String projectId,
+                                                      @AuthenticationPrincipal CwsaUserDetails principal) {
+        if (!projectRepository.existsById(projectId)) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "Project not found: " + projectId);
+        }
+        boolean staffOrAuditor = isStaffOrAuditor(principal);
+        return documentRepository.findByProjectIdOrderByUploadedAtDesc(projectId).stream()
+                .filter(d -> staffOrAuditor || !d.isConfidential())
+                .toList();
+    }
+
+    @PostMapping("/projects/{projectId}/documents")
+    @PreAuthorize("hasAnyRole('ADMIN','SUPERVISOR')")
+    @Transactional
+    public ProjectDocument addProjectDocument(@PathVariable String projectId,
+                                              @Valid @RequestBody CreateProjectDocumentRequest req,
+                                              @AuthenticationPrincipal CwsaUserDetails principal) {
+        if (!projectRepository.existsById(projectId)) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "Project not found: " + projectId);
+        }
+        ProjectDocument doc = new ProjectDocument();
+        doc.setId(MoneyUtils.nextId("PDOC"));
+        doc.setProjectId(projectId);
+        doc.setTitle(req.title().trim());
+        doc.setDocumentType(req.documentType().trim().toUpperCase());
+        doc.setFileName(req.fileName().trim());
+        doc.setFileType(req.fileType());
+        doc.setFileSize(req.fileSize());
+        doc.setStorageUrl(req.storageUrl().trim());
+        doc.setConfidential(req.confidential());
+        doc.setUploadedById(principal.getUserId());
+        return documentRepository.save(doc);
+    }
+
+    @PostMapping("/projects/{projectId}/updates")
+    @PreAuthorize("hasAnyRole('ADMIN','SUPERVISOR')")
+    @Transactional
+    public ProjectUpdate publishProjectUpdate(@PathVariable String projectId,
+                                              @Valid @RequestBody CreateProjectUpdateRequest req,
+                                              @AuthenticationPrincipal CwsaUserDetails principal) {
+        if (!projectRepository.existsById(projectId)) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "Project not found: " + projectId);
+        }
+        ProjectUpdate upd = new ProjectUpdate();
+        upd.setId(MoneyUtils.nextId("UPD"));
+        upd.setProjectId(projectId);
+        upd.setTitle(req.title().trim());
+        upd.setContent(req.content().trim());
+        upd.setAuthorName(principal.getUser().getFullName());
+        upd.setVerified(true);
+        upd.setVerificationBadge(req.verificationBadge() != null ? req.verificationBadge() : "Verified by CWSA Conservation Supervisor");
+        upd.setEvidenceRef(req.evidenceRef());
+        upd.setPublishedDate(LocalDate.now());
+        return updateRepository.save(upd);
     }
 
     @PostMapping("/projects/{projectId}/milestones")

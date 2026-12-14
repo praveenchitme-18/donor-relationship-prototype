@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
@@ -91,11 +92,19 @@ public class FieldActivityController {
 
     @GetMapping
     @PreAuthorize("hasAnyRole('ADMIN','SUPERVISOR','FIELD_OFFICER','EXTERNAL_AUDITOR')")
-    public List<Map<String, Object>> listActivities(@AuthenticationPrincipal CwsaUserDetails principal) {
+    public List<Map<String, Object>> listActivities(@RequestParam(required = false) String projectId,
+                                                    @RequestParam(required = false) ActivityStatus status,
+                                                    @RequestParam(required = false) VerificationStatus verificationStatus,
+                                                    @AuthenticationPrincipal CwsaUserDetails principal) {
         List<FieldActivity> list = principal.getRole() == Role.FIELD_OFFICER
                 ? activityRepository.findByAssignedOfficerIdOrderByPlannedDateAsc(principal.getUserId())
                 : activityRepository.findAll();
-        return list.stream().map(a -> activityService.sanitizeCoordinates(a, true)).toList();
+        return list.stream()
+                .filter(a -> projectId == null || projectId.equalsIgnoreCase(a.getProjectId()))
+                .filter(a -> status == null || a.getStatus() == status)
+                .filter(a -> verificationStatus == null || a.getVerificationStatus() == verificationStatus)
+                .map(a -> activityService.sanitizeCoordinates(a, true))
+                .toList();
     }
 
     @GetMapping("/{activityId}")

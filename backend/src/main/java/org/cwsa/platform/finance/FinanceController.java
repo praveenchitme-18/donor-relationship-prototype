@@ -64,6 +64,12 @@ public class FinanceController {
             String notes
     ) {}
 
+    public record CorrectExpenseRequest(
+            @DecimalMin("1.00") BigDecimal newAmount,
+            String description,
+            @NotBlank String reason
+    ) {}
+
     @GetMapping("/expenses")
     @PreAuthorize("hasAnyRole('ADMIN','FINANCE_OFFICER','EXTERNAL_AUDITOR')")
     public List<Expense> listExpenses() {
@@ -132,5 +138,20 @@ public class FinanceController {
     @PreAuthorize("hasAnyRole('ADMIN','FINANCE_OFFICER','EXTERNAL_AUDITOR')")
     public List<BankReconciliation> listReconciliations() {
         return reconciliationRepository.findAll();
+    }
+
+    @PostMapping("/expenses/{expenseId}/correct")
+    @PreAuthorize("hasAnyRole('ADMIN','FINANCE_OFFICER')")
+    public Expense correctExpense(@PathVariable String expenseId,
+                                  @Valid @RequestBody CorrectExpenseRequest req,
+                                  @AuthenticationPrincipal CwsaUserDetails principal) {
+        return financeService.correctExpense(
+                expenseId, req.newAmount(), req.description(), req.reason(), principal.getUserId());
+    }
+
+    @GetMapping("/reports/summary")
+    @PreAuthorize("hasAnyRole('ADMIN','FINANCE_OFFICER','EXTERNAL_AUDITOR')")
+    public Map<String, Object> financeSummaryReport() {
+        return financeService.buildFinancialSummaryReport();
     }
 }

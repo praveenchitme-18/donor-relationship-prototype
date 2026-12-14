@@ -51,7 +51,7 @@ public class SecurityConfig {
                                 "/v3/api-docs/**",
                                 "/h2-console/**"
                         ).permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/projects", "/api/v1/projects/*", "/api/v1/projects/*/digital-twin", "/api/v1/campaigns", "/api/v1/map/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/projects", "/api/v1/projects/*", "/api/v1/projects/*/digital-twin", "/api/v1/projects/*/documents", "/api/v1/campaigns", "/api/v1/map/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/volunteers").permitAll()
                         .anyRequest().authenticated()
                 )

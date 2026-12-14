@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -18,6 +19,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -174,5 +176,95 @@ class CwsaIntegrationFlowTest {
                         .content("{\"approved\":true,\"comments\":\"Finance OK\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("FINANCE_APPROVED"));
+    }
+
+    @Test
+    void donorDashboardReceiptsNotificationsAndProjectDocsPrivacy() throws Exception {
+        String donorToken = loginAndGetToken("vikram.sharma@example.com", "cwsa2026");
+
+        mockMvc.perform(get("/api/v1/donors/me/dashboard")
+                        .header("Authorization", "Bearer " + donorToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.donorId").value("DNR-1001"))
+                .andExpect(jsonPath("$.supportedProjects").isArray())
+                .andExpect(jsonPath("$.notifications").isArray());
+
+        mockMvc.perform(patch("/api/v1/donors/me/notifications/NTF-2026-01/read")
+                        .header("Authorization", "Bearer " + donorToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.read").value(true));
+
+        mockMvc.perform(get("/api/v1/donations/TXN-2026-8801/receipt")
+                        .header("Authorization", "Bearer " + donorToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.section80GEligible").value(true))
+                .andExpect(jsonPath("$.receiptNumber").value("CWSA-80G-2026-99120"));
+
+        // Donor cannot view another donor's receipt
+        mockMvc.perform(get("/api/v1/donations/TXN-2026-8745/receipt")
+                        .header("Authorization", "Bearer " + donorToken))
+                .andExpect(status().isForbidden());
+
+        // Public sees only non-confidential project documents
+        mockMvc.perform(get("/api/v1/projects/PROJ-TIGER-01/documents"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("PDOC-2026-01")))
+                .andExpect(content().string(not(containsString("PDOC-2026-02"))));
+    }
+
+    @Test
+    void analyticsSqlViewsFileStorageAndAdminUsersWork() throws Exception {
+        String adminToken = loginAndGetToken("director@cwsa-wildlife.org", "cwsa2026");
+        String donorToken = loginAndGetToken("vikram.sharma@example.com", "cwsa2026");
+
+        mockMvc.perform(get("/api/v1/analytics/overview")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.projectFundUtilization").isArray())
+                .andExpect(jsonPath("$.donorImpactSummary").isArray())
+                .andExpect(jsonPath("$.financeAuditTrail").isArray());
+
+        mockMvc.perform(get("/api/v1/analytics/donations")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.byPaymentMethod").isArray());
+
+        mockMvc.perform(get("/api/v1/finance/reports/summary")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalPaidAmount").exists());
+
+        mockMvc.perform(get("/api/v1/admin/users")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("passwordHash"))));
+
+        MockMultipartFile photo = new MockMultipartFile("file", "trap.jpg", "image/jpeg", "fake-jpg-bytes".getBytes());
+        MvcResult uploaded = mockMvc.perform(multipart("/api/v1/files/upload")
+                        .file(photo)
+                        .param("category", "evidence")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.category").value("evidence"))
+                .andReturn();
+
+        Matcher urlMatcher = Pattern.compile("\"storageUrl\":\"([^\"]+)\"").matcher(uploaded.getResponse().getContentAsString());
+        if (!urlMatcher.find()) {
+            throw new IllegalStateException("storageUrl missing");
+        }
+        mockMvc.perform(get(urlMatcher.group(1))
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk());
+
+        // Donor cannot download confidential invoices
+        mockMvc.perform(get("/api/v1/files/invoices/anything.pdf")
+                        .header("Authorization", "Bearer " + donorToken))
+                .andExpect(status().isForbidden());
+
+        // Verify plannedVsActualDistanceMeters is computed on ACT-2026-01
+        mockMvc.perform(get("/api/v1/activities/ACT-2026-01")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.activity.plannedVsActualDistanceMeters").isNumber());
     }
 }

@@ -91,7 +91,7 @@ Open PowerShell in the project directory and run:
 This starts an HTTP server at `http://localhost:8080/` and automatically opens your browser.
 
 ### Option C: Enterprise Java Spring Boot Backend (Modules A–J & Digital Twin)
-The backend is a Java 21 / Spring Boot 4.2.0 modular monolith with Spring Security (JWT + RBAC), Flyway schema migrations (`V1__init_schema.sql`, `V2__seed_initial_data.sql`), exact `DECIMAL(15,2)` accounting, and OpenAPI/Swagger UI.
+The backend is a Java 21 / Spring Boot 4.2.0 modular monolith with Spring Security (JWT + RBAC), Flyway schema migrations (`V1__init_schema.sql`, `V2__seed_initial_data.sql`, `V3__notifications_docs_and_reporting_views.sql`), exact `DECIMAL(15,2)` accounting, multipart file uploads, SQL reporting views, and OpenAPI/Swagger UI.
 
 1. **Zero-Setup Run (H2 in PostgreSQL Compatibility Mode, port `8081`)**:
    ```powershell
@@ -147,17 +147,17 @@ cwsa-wildlife-system/
     ├── pom.xml                # Spring Boot 4.2.0, JPA, Security, Flyway, OpenAPI, JJWT
     └── src/
         ├── main/java/org/cwsa/platform/
-        │   ├── auth/          # Login, donor registration, current user endpoints
-        │   ├── common/        # Exceptions, global handler, exact BigDecimal MoneyUtils
+        │   ├── auth/          # Login, donor registration, current user, admin user management
+        │   ├── common/        # Exceptions, OpenAPI Bearer config, multipart file storage, MoneyUtils
         │   ├── security/      # JWT filter, RBAC roles, CORS, seed password upgrader
-        │   ├── donor/         # Module A: Donor profiles, KYC docs, volunteers, feedback
-        │   ├── project/       # Modules C, F, J & Sec 6: Projects, Live Map, Transparency, Digital Twin
-        │   ├── finance/       # Modules B, G, H: Restricted funds, donations, dual-approval expenses, payments, reconciliation
-        │   ├── field/         # Modules D & E: Field activities, task-scoped GPS, evidence, supervisor verification
+        │   ├── donor/         # Module A: Donor dashboard, notifications, segmentation, KYC docs, volunteers, feedback
+        │   ├── project/       # Modules C, F, J, Analytics & Sec 6: Projects, docs, Live Map, Transparency, Digital Twin, SQL Analytics
+        │   ├── finance/       # Modules B, G, H: Restricted funds, donations, receipts, dual-approval expenses, corrections, reconciliation
+        │   ├── field/         # Modules D & E: Field activities, task-scoped GPS & deviation, evidence, supervisor verification
         │   └── audit/         # Module I: Read-only external auditor portal, findings, evidence requests, reports
         ├── main/resources/
         │   ├── application.yml
         │   ├── application-postgres.yml
-        │   └── db/migration/  # Flyway V1 schema & V2 CWSA seed data
+        │   └── db/migration/  # Flyway V1 schema, V2 CWSA seed data, V3 notifications/docs/SQL views
         └── test/              # Unit & SpringBootTest MockMvc integration tests
 ```

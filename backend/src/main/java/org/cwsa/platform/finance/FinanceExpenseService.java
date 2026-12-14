@@ -232,6 +232,70 @@ public class FinanceExpenseService {
         return rec;
     }
 
+    /**
+     * Module H: Never silently overwrite financial records; corrections before payment reset approvals
+     * to PENDING_ADMIN_APPROVAL and append an immutable audit log entry.
+     */
+    @Transactional
+    public Expense correctExpense(String expenseId,
+                                  BigDecimal newAmount,
+                                  String correctedDescription,
+                                  String reason,
+                                  String actorId) {
+        Expense exp = expenseRepository.findById(expenseId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Expense not found: " + expenseId));
+        if ("PAID".equals(exp.getStatus())) {
+            throw new ApiException(HttpStatus.CONFLICT,
+                    "Paid expenses cannot be modified; record an offsetting adjustment entry instead.");
+        }
+        String prevStatus = exp.getStatus();
+        BigDecimal prevAmount = exp.getAmount();
+        if (newAmount != null) {
+            BigDecimal scaled = MoneyUtils.scale(newAmount);
+            if (scaled.compareTo(BigDecimal.ZERO) <= 0) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Corrected amount must be positive.");
+            }
+            exp.setAmount(scaled);
+        }
+        if (correctedDescription != null && !correctedDescription.isBlank()) {
+            exp.setDescription(correctedDescription.trim());
+        }
+        exp.setStatus("PENDING_ADMIN_APPROVAL");
+        exp.setUpdatedAt(Instant.now());
+        expenseRepository.save(exp);
+
+        appendAudit(expenseId, "CORRECTION", prevStatus, "PENDING_ADMIN_APPROVAL", actorId,
+                "Reason: " + reason + " (previousAmount=" + prevAmount + ", newAmount=" + exp.getAmount() + ")");
+        return exp;
+    }
+
+    public Map<String, Object> buildFinancialSummaryReport() {
+        List<Expense> all = expenseRepository.findAll();
+        BigDecimal totalPaid = all.stream()
+                .filter(e -> "PAID".equals(e.getStatus()))
+                .map(Expense::getAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal pendingApproval = all.stream()
+                .filter(e -> "PENDING_ADMIN_APPROVAL".equals(e.getStatus()) || "ADMIN_APPROVED".equals(e.getStatus()))
+                .map(Expense::getAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal awaitingPayment = all.stream()
+                .filter(e -> "FINANCE_APPROVED".equals(e.getStatus()))
+                .map(Expense::getAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        long reconciledPayments = paymentRepository.findAll().stream().filter(ExpensePayment::isReconciled).count();
+
+        Map<String, Object> report = new LinkedHashMap<>();
+        report.put("asOfTimestamp", Instant.now().toString());
+        report.put("totalExpenseRecords", all.size());
+        report.put("totalPaidAmount", MoneyUtils.scale(totalPaid));
+        report.put("pendingDualApprovalAmount", MoneyUtils.scale(pendingApproval));
+        report.put("approvedAwaitingPaymentAmount", MoneyUtils.scale(awaitingPayment));
+        report.put("reconciledPaymentsCount", reconciledPayments);
+        report.put("totalPaymentsCount", paymentRepository.count());
+        return report;
+    }
+
     public Map<String, Object> getExpenseDetails(String expenseId) {
         Expense exp = expenseRepository.findById(expenseId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Expense not found: " + expenseId));

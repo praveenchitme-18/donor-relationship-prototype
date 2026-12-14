@@ -1,6 +1,7 @@
 # Build artifacts & local runtime databases
 backend/target/
 backend/data/
+backend/uploads/
 backend/.mvn/wrapper/maven-wrapper.jar
 *.log
 *.h2.db

@@ -114,16 +114,29 @@ public class DonationController {
     @PreAuthorize("hasAnyRole('DONOR','ADMIN','FINANCE_OFFICER','EXTERNAL_AUDITOR')")
     public Map<String, Object> impactJourney(@PathVariable String donationId,
                                              @AuthenticationPrincipal CwsaUserDetails principal) {
-        if (principal.getRole() == Role.DONOR) {
-            Donation d = donationRepository.findById(donationId)
-                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Donation not found: " + donationId));
-            Donor donor = donorRepository.findByUserId(principal.getUserId())
-                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Donor profile not found."));
-            if (!d.getDonorId().equals(donor.getId())) {
-                throw new ApiException(HttpStatus.FORBIDDEN, "You may only view impact journeys for your own donations.");
-            }
-        }
+        enforceDonorOwnsDonation(donationId, principal);
         return donationFundService.buildImpactJourney(donationId);
+    }
+
+    @GetMapping("/donations/{donationId}/receipt")
+    @PreAuthorize("hasAnyRole('DONOR','ADMIN','FINANCE_OFFICER','EXTERNAL_AUDITOR')")
+    public Map<String, Object> receipt(@PathVariable String donationId,
+                                       @AuthenticationPrincipal CwsaUserDetails principal) {
+        enforceDonorOwnsDonation(donationId, principal);
+        return donationFundService.buildReceipt(donationId);
+    }
+
+    private void enforceDonorOwnsDonation(String donationId, CwsaUserDetails principal) {
+        if (principal.getRole() != Role.DONOR) {
+            return;
+        }
+        Donation d = donationRepository.findById(donationId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Donation not found: " + donationId));
+        Donor donor = donorRepository.findByUserId(principal.getUserId())
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Donor profile not found."));
+        if (!d.getDonorId().equals(donor.getId())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "You may only access your own donation records.");
+        }
     }
 
     @GetMapping("/funds")

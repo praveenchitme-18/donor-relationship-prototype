@@ -283,10 +283,28 @@ public class FieldActivityService {
             m.put("plannedLongitude", act.getPlannedLongitude());
             m.put("actualLatitude", act.getActualLatitude());
             m.put("actualLongitude", act.getActualLongitude());
+            m.put("plannedVsActualDistanceMeters", computeDistanceMeters(act));
         } else {
             m.put("coordinateRedactionNotice", "Exact GPS coordinates restricted due to wildlife sensitivity.");
         }
         return m;
+    }
+
+    private Double computeDistanceMeters(FieldActivity act) {
+        if (act.getPlannedLatitude() == null || act.getPlannedLongitude() == null
+                || act.getActualLatitude() == null || act.getActualLongitude() == null) {
+            return null;
+        }
+        double lat1 = Math.toRadians(act.getPlannedLatitude().doubleValue());
+        double lon1 = Math.toRadians(act.getPlannedLongitude().doubleValue());
+        double lat2 = Math.toRadians(act.getActualLatitude().doubleValue());
+        double lon2 = Math.toRadians(act.getActualLongitude().doubleValue());
+        double dLat = lat2 - lat1;
+        double dLon = lon2 - lon1;
+        double a = Math.pow(Math.sin(dLat / 2), 2)
+                + Math.cos(lat1) * Math.cos(lat2) * Math.pow(Math.sin(dLon / 2), 2);
+        double c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        return Math.round(6371000.0 * c * 100.0) / 100.0;
     }
 
     private void validateOfficerTransition(ActivityStatus current, ActivityStatus target) {

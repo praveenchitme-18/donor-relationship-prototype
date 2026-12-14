@@ -5,7 +5,11 @@ import org.cwsa.platform.audit.AuditReportRepository;
 import org.cwsa.platform.common.ApiException;
 import org.cwsa.platform.common.MoneyUtils;
 import org.cwsa.platform.donor.Donor;
+import org.cwsa.platform.donor.DonorNotification;
+import org.cwsa.platform.donor.DonorNotificationRepository;
 import org.cwsa.platform.donor.DonorRepository;
+import org.cwsa.platform.donor.EmailLog;
+import org.cwsa.platform.donor.EmailLogRepository;
 import org.cwsa.platform.field.ActivityEvidence;
 import org.cwsa.platform.field.ActivityEvidenceRepository;
 import org.cwsa.platform.field.ActivityStatus;
@@ -21,6 +25,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -41,6 +46,8 @@ public class DonationFundService {
     private final ProjectUpdateRepository updateRepository;
     private final AuditEngagementRepository engagementRepository;
     private final AuditReportRepository auditReportRepository;
+    private final DonorNotificationRepository notificationRepository;
+    private final EmailLogRepository emailLogRepository;
 
     public DonationFundService(DonationRepository donationRepository,
                                RestrictedFundRepository restrictedFundRepository,
@@ -53,7 +60,9 @@ public class DonationFundService {
                                ActivityEvidenceRepository evidenceRepository,
                                ProjectUpdateRepository updateRepository,
                                AuditEngagementRepository engagementRepository,
-                               AuditReportRepository auditReportRepository) {
+                               AuditReportRepository auditReportRepository,
+                               DonorNotificationRepository notificationRepository,
+                               EmailLogRepository emailLogRepository) {
         this.donationRepository = donationRepository;
         this.restrictedFundRepository = restrictedFundRepository;
         this.fundTransactionRepository = fundTransactionRepository;
@@ -66,6 +75,8 @@ public class DonationFundService {
         this.updateRepository = updateRepository;
         this.engagementRepository = engagementRepository;
         this.auditReportRepository = auditReportRepository;
+        this.notificationRepository = notificationRepository;
+        this.emailLogRepository = emailLogRepository;
     }
 
     @Transactional
@@ -237,6 +248,37 @@ public class DonationFundService {
         return journey;
     }
 
+    public Map<String, Object> buildReceipt(String donationId) {
+        Donation donation = donationRepository.findById(donationId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Donation not found: " + donationId));
+        Donor donor = donorRepository.findById(donation.getDonorId())
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Donor not found"));
+        Project project = projectRepository.findById(donation.getProjectId())
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Project not found"));
+
+        Map<String, Object> receipt = new LinkedHashMap<>();
+        receipt.put("organizationName", "Conservation Wildlife Sanctuary Association (CWSA)");
+        receipt.put("ngoRegistrationCode", "CWSA-NGO-IND-2012-8849");
+        receipt.put("taxExemptionNumber", donation.getTaxExemptionNumber());
+        receipt.put("receiptNumber", donation.getReceiptNumber());
+        receipt.put("donationId", donation.getId());
+        receipt.put("donationDate", donation.getDonationDate());
+        receipt.put("paymentStatus", donation.getPaymentStatus());
+        receipt.put("paymentMethod", donation.getPaymentMethod());
+        receipt.put("paymentReference", donation.getPaymentReference());
+        receipt.put("amount", donation.getAmount());
+        receipt.put("currency", donation.getCurrency());
+        receipt.put("donorId", donor.getId());
+        receipt.put("donorName", donor.getFullName());
+        receipt.put("donorType", donor.getDonorType());
+        receipt.put("designatedProjectId", project.getId());
+        receipt.put("designatedProjectName", project.getName());
+        receipt.put("restrictedFundId", donation.getRestrictedFundId());
+        receipt.put("purpose", donation.getDonationPurpose());
+        receipt.put("section80GEligible", "VERIFIED".equalsIgnoreCase(donation.getPaymentStatus()));
+        return receipt;
+    }
+
     private void creditRestrictedFundAndProject(Donation donation,
                                                 RestrictedFund fund,
                                                 Project project,
@@ -281,5 +323,26 @@ public class DonationFundService {
         tx.setDescription("Verified restricted donation from " + donor.getFullName());
         tx.setCreatedBy(actorName);
         fundTransactionRepository.save(tx);
+
+        DonorNotification notif = new DonorNotification();
+        notif.setId(MoneyUtils.nextId("NTF"));
+        notif.setDonorId(donor.getId());
+        notif.setTitle("80G Receipt Issued (#" + donation.getReceiptNumber() + ")");
+        notif.setMessage("Your " + donation.getCurrency() + " " + amount + " donation to " + project.getName()
+                + " has been verified and credited to restricted fund " + fund.getId() + ".");
+        notif.setNotificationType("RECEIPT");
+        notif.setReferenceId(donation.getId());
+        notificationRepository.save(notif);
+
+        EmailLog emailLog = new EmailLog();
+        emailLog.setId(MoneyUtils.nextId("LOG-EM"));
+        emailLog.setRecipientEmail(donor.getEmail());
+        emailLog.setRecipientName(donor.getFullName());
+        emailLog.setSubject("Your Official 80G Tax Exemption Receipt #" + donation.getReceiptNumber());
+        emailLog.setTemplateCode("TAX_RECEIPT_80G");
+        emailLog.setSentAt(Instant.now().toString());
+        emailLog.setStatus("Queued / Sent");
+        emailLog.setOpenRate("Pending");
+        emailLogRepository.save(emailLog);
     }
 }

@@ -4,7 +4,9 @@ import org.cwsa.platform.audit.AuditEngagementRepository;
 import org.cwsa.platform.audit.AuditReportRepository;
 import org.cwsa.platform.common.ApiException;
 import org.cwsa.platform.donor.Donor;
+import org.cwsa.platform.donor.DonorNotificationRepository;
 import org.cwsa.platform.donor.DonorRepository;
+import org.cwsa.platform.donor.EmailLogRepository;
 import org.cwsa.platform.field.ActivityEvidenceRepository;
 import org.cwsa.platform.field.FieldActivityRepository;
 import org.cwsa.platform.project.CampaignRepository;
@@ -45,6 +47,8 @@ class FinanceAndDonationServiceTest {
     @Mock private ExpensePaymentRepository paymentRepository;
     @Mock private BankReconciliationRepository reconciliationRepository;
     @Mock private ExpenseAuditLogRepository auditLogRepository;
+    @Mock private DonorNotificationRepository notificationRepository;
+    @Mock private EmailLogRepository emailLogRepository;
 
     private DonationFundService donationService;
     private FinanceExpenseService financeService;
@@ -54,7 +58,8 @@ class FinanceAndDonationServiceTest {
         donationService = new DonationFundService(
                 donationRepository, fundRepository, transactionRepository, donorRepository,
                 projectRepository, campaignRepository, expenseRepository, activityRepository,
-                evidenceRepository, updateRepository, engagementRepository, auditReportRepository);
+                evidenceRepository, updateRepository, engagementRepository, auditReportRepository,
+                notificationRepository, emailLogRepository);
         financeService = new FinanceExpenseService(
                 expenseRepository, approvalRepository, paymentRepository, reconciliationRepository,
                 auditLogRepository, fundRepository, transactionRepository, projectRepository);
